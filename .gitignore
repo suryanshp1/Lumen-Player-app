@@ -11,8 +11,9 @@ src-tauri/target/
 src-tauri/gen/schemas/
 target/
 
-# Custom libmpv build outputs & benchmarks
+# Custom libmpv build outputs, release dry-runs & benchmarks
 build/
+release/
 powermetrics-*.txt
 
 # macOS
