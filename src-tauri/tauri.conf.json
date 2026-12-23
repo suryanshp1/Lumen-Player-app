@@ -52,7 +52,7 @@
     ],
     "macOS": {
       "minimumSystemVersion": "14.0",
-      "entitlements": null,
+      "entitlements": "Entitlements.plist",
       "exceptionDomain": null
     },
     "fileAssociations": [

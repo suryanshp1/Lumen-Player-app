@@ -43,7 +43,7 @@ fn client() -> Result<&'static Client, OpenSubtitlesError> {
     match CLIENT.get_or_init(|| {
         Client::builder()
             .timeout(Duration::from_secs(15))
-            .user_agent("LumenPlayer v1.0.0")
+            .user_agent(concat!("LumenPlayer v", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| e.to_string())
     }) {

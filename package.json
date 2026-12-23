@@ -2,6 +2,7 @@
   "name": "lumen-player",
   "private": true,
   "version": "1.0.0",
+  "packageManager": "pnpm@10.33.0",
   "description": "Reference-grade, free GPLv3 macOS video player built with Rust, Tauri v2, libmpv 0.42, Metal, and Liquid Glass",
   "type": "module",
   "scripts": {

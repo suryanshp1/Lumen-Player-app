@@ -120,8 +120,10 @@ if ! otool -l "${MAIN_BIN}" | grep -q "@executable_path/../Frameworks"; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "${MAIN_BIN}" || true
 fi
 
-# Ad-hoc re-sign modified dylibs and app bundle (CI replaces with Developer ID when configured)
-find "${FRAMEWORKS_DIR}" -type f -name "*.dylib" -exec codesign --force --sign - {} \;
-codesign --force --sign - "${APP_PATH}"
+# Ad-hoc re-sign modified dylibs and app bundle unless caller handles signing inside-out
+if [[ "${NO_SIGN:-0}" != "1" ]]; then
+  find "${FRAMEWORKS_DIR}" -type f -name "*.dylib" -exec codesign --force --sign - {} \;
+  codesign --force --sign - "${APP_PATH}"
+fi
 
 echo "==> Bundled $(wc -l < "${seen_file}" | tr -d ' ') dylib(s) into ${FRAMEWORKS_DIR}"

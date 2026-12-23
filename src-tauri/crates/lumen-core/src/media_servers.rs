@@ -60,7 +60,7 @@ fn http_client() -> Result<&'static Client, MediaServerError> {
     match CLIENT.get_or_init(|| {
         Client::builder()
             .timeout(Duration::from_secs(12))
-            .user_agent("LumenPlayer/1.0.0")
+            .user_agent(concat!("LumenPlayer/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| e.to_string())
     }) {

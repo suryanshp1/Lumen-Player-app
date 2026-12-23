@@ -13,7 +13,7 @@ Only the latest release receives security fixes.
 
 **Do not open a public GitHub issue for security vulnerabilities.**
 
-Please report vulnerabilities privately using **GitHub Security Advisories** (*Security* tab -> *Report a vulnerability*) or email `<security-contact-email>` *(TODO: replace before publishing)*.
+Please report vulnerabilities privately using **GitHub Security Advisories** (*Security* tab -> *Report a vulnerability*). Do not disclose details publicly until a fix or mitigation is released.
 
 Include:
 
