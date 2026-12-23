@@ -1,0 +1,85 @@
+name: Release macOS (Notarized DMG)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (ARM64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Setup Node & pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node 22+
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install native media dependencies
+        run: |
+          brew install pkgconf mpv
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri app (unsigned or Developer ID signed)
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          pnpm tauri build --target aarch64-apple-darwin --bundles app
+          APP_BUNDLE="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Lumen Player.app"
+          chmod +x scripts/bundle-dylibs-macos.sh
+          ./scripts/bundle-dylibs-macos.sh "$APP_BUNDLE"
+          pnpm tauri bundle --target aarch64-apple-darwin --bundles dmg
+
+      - name: Verify notarization ticket (when Developer ID configured)
+        if: env.APPLE_SIGNING_IDENTITY != ''
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          DMG=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature -v "$DMG"
+
+      - name: Generate SHA256 manifest and SBOM
+        run: |
+          OUT_DIR="src-tauri/target/aarch64-apple-darwin/release/bundle"
+          DMG=$(find "$OUT_DIR/dmg" -name "*.dmg" | head -n 1)
+          test -n "$DMG"
+          (cd "$OUT_DIR/dmg" && shasum -a 256 "$(basename "$DMG")" > SHA256SUMS.txt)
+          (cd "$OUT_DIR/macos/Lumen Player.app/Contents/Frameworks" && find . -maxdepth 1 -type f -name "*.dylib" -exec shasum -a 256 {} + > "$OLDPWD/$OUT_DIR/dmg/DYLIB-SHA256SUMS.txt")
+          cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --locked > "$OUT_DIR/dmg/cargo-sbom.json"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Player-macOS-arm64-dmg
+          path: |
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/SHA256SUMS.txt
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/DYLIB-SHA256SUMS.txt
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/cargo-sbom.json

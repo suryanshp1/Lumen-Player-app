@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest an improvement, new capability, or workflow enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      description: What workflow is missing or frustrating right now?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, UI, or technical approach you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative designs you considered.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Playback / HDR / Shaders
+        - Audio / EQ / Spatial
+        - Subtitles / OCR / AI
+        - Library / History / Servers
+        - Casting / QR Remote
+        - UI / Liquid Glass / Shortcuts
+        - Build / Packaging / Docs
+        - Other

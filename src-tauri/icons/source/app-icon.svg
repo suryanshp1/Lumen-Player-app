@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS icon grid: 824x824 body at 100,100. Mark on a 32-unit grid, scaled x22. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#161514"/>
+  <g transform="translate(160 150) scale(22)">
+    <rect x="3" y="7" width="26" height="12" rx="2" fill="#F2F0EC"/>
+    <rect x="3" y="23" width="26" height="2.5" rx="1.25" fill="#F2F0EC" fill-opacity="0.26"/>
+    <rect x="3" y="23" width="12" height="2.5" rx="1.25" fill="#F2603A"/>
+    <circle cx="15" cy="24.25" r="2.75" fill="#F2603A"/>
+  </g>
+</svg>

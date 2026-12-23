@@ -1,0 +1,35 @@
+# Normalize line endings across platforms
+* text=auto eol=lf
+
+# Source & configuration files
+*.rs text eol=lf
+*.ts text eol=lf
+*.js text eol=lf
+*.svelte text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.sh text eol=lf
+*.m text eol=lf
+*.py text eol=lf
+*.glsl text eol=lf
+
+# Binary assets
+*.png binary
+*.ico binary
+*.icns binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.wav binary
+*.woff2 binary
+*.dmg binary
+*.pdf binary
+
+# Exclude generated/lock/doc clutter from language stats
+pnpm-lock.yaml linguist-generated=true
+src-tauri/Cargo.lock linguist-generated=true

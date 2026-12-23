@@ -1,0 +1,9 @@
+[package]
+name = "lumen-mpv-sys"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Raw C-FFI bindings to libmpv 0.42+ (client API 2.6.0)"
+
+[build-dependencies]
+pkg-config = "0.3"

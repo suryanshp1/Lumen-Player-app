@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .f { fill: #161514 } .t { fill: #161514; fill-opacity: .28 } .a { fill: #d9472a }
+    @media (prefers-color-scheme: dark) { .f, .t { fill: #f2f0ec } .a { fill: #f2603a } }
+  </style>
+  <rect class="f" x="3" y="7" width="26" height="12" rx="2"/>
+  <rect class="t" x="3" y="23" width="26" height="2.5" rx="1.25"/>
+  <rect class="a" x="3" y="23" width="12" height="2.5" rx="1.25"/>
+  <circle class="a" cx="15" cy="24.25" r="2.75"/>
+</svg>

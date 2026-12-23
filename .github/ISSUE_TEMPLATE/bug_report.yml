@@ -1,0 +1,84 @@
+name: Bug report
+description: Report a bug, crash, playback artifact, or regression in Lumen Player
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For **security vulnerabilities**, please use private reporting as described in `SECURITY.md`.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Trigger ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: input
+    id: lumen_version
+    attributes:
+      label: Lumen Player version
+      placeholder: "e.g., 1.0.0 (or commit SHA)"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version & hardware
+      placeholder: "e.g., macOS 15.x / macOS 26.x on M3 Pro (18 GB)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component
+      options:
+        - Playback / HDR / Dolby Vision
+        - Audio / EQ / HDMI Bitstream / Spatial
+        - Subtitles / OCR / AI
+        - Library / History / Network Servers
+        - Casting / QR Remote
+        - UI / Liquid Glass / Gestures
+        - Build / Packaging
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: media_details
+    attributes:
+      label: Media & display details (if playback-related)
+      description: Container, codec, bit depth, HDR/DV profile, audio format, output display/AVR, and whether it reproduces in standalone `mpv`.
+      placeholder: "MKV, HEVC 10-bit HDR10, TrueHD 7.1, built-in XDR display. Standalone mpv: ..."
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / diagnostics
+      description: Please redact personal file paths, server URLs, tokens, or passwords before pasting.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-flight check
+      options:
+        - label: I searched existing issues to avoid filing a duplicate.
+          required: true
+        - label: I redacted credentials, tokens, and private URLs from logs.
+          required: true
