@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { open } from '@tauri-apps/plugin-dialog';
   import Icon from './Icon.svelte';
   import Mark from './Mark.svelte';
@@ -33,6 +34,7 @@
     shortcutPreset: ShortcutPreset;
     gestureConfig: GestureConfig;
     hasActivePlayback: boolean;
+    syncingLibrary: boolean;
     onSelectSection: (s: HubSection) => void;
     onShortcutPresetChange: (preset: ShortcutPreset) => void;
     onGestureConfigChange: (next: GestureConfig) => void;
@@ -44,6 +46,7 @@
     onOpenPalette: () => void;
     onReturnToPlayer: () => void;
     onLibraryChanged: () => void;
+    onRefreshLibrary: () => void;
     onHistoryChanged: () => void;
     onServersChanged: (list: MediaServerConfig[]) => void;
     onToast: (msg: string) => void;
@@ -61,6 +64,7 @@
     shortcutPreset,
     gestureConfig,
     hasActivePlayback,
+    syncingLibrary,
     onSelectSection,
     onShortcutPresetChange,
     onGestureConfigChange,
@@ -72,6 +76,7 @@
     onOpenPalette,
     onReturnToPlayer,
     onLibraryChanged,
+    onRefreshLibrary,
     onHistoryChanged,
     onServersChanged,
     onToast,
@@ -159,7 +164,22 @@
   };
 
   $effect(() => {
-    localItems = libraryItems;
+    const items = libraryItems;
+    untrack(() => {
+      if (!api.isTauriRuntime() || (section === 'all' && !search.trim())) {
+        localItems = items;
+        return;
+      }
+      if (POSTER_SECTIONS.includes(section)) {
+        const cat = section;
+        const q = search;
+        api.queryLibrary(cat, q).then((rows) => {
+          if (section === cat && search === q) {
+            localItems = rows;
+          }
+        }).catch(() => {});
+      }
+    });
   });
 
   $effect(() => {
@@ -455,31 +475,46 @@
 
       <!-- Search bar right above library content -->
       {#if isPosterSection}
-        <div class="mt-4 mb-6 flex items-center justify-between gap-4">
-          <div class="relative w-full max-w-[340px]">
-            <Icon
-              name="search"
-              size={14}
-              class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3"
-            />
-            <input
-              type="text"
-              value={search}
-              oninput={(e) => handleSearchInput((e.currentTarget as HTMLInputElement).value)}
-              placeholder="Search titles"
-              aria-label="Search library"
-              class="field pl-9"
-            />
+        <div class="mt-4 mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <div class="relative w-full max-w-[340px]">
+              <Icon
+                name="search"
+                size={14}
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3"
+              />
+              <input
+                type="text"
+                value={search}
+                oninput={(e) => handleSearchInput((e.currentTarget as HTMLInputElement).value)}
+                placeholder="Search titles"
+                aria-label="Search library"
+                class="field pl-9"
+              />
+            </div>
+            {#if search}
+              <button
+                type="button"
+                class="btn btn-ghost text-ink-3"
+                onclick={() => handleSearchInput('')}
+              >
+                Clear search
+              </button>
+            {/if}
           </div>
-          {#if search}
-            <button
-              type="button"
-              class="btn btn-ghost text-ink-3"
-              onclick={() => handleSearchInput('')}
-            >
-              Clear search
-            </button>
-          {/if}
+
+          <button
+            type="button"
+            class="btn btn-quiet"
+            onclick={onRefreshLibrary}
+            disabled={syncingLibrary}
+            aria-label="Refresh library"
+            aria-busy={syncingLibrary}
+            title="Sync watched folders for added, changed, or removed files"
+          >
+            <Icon name="refresh" size={13} class={syncingLibrary ? 'animate-spin' : ''} />
+            {syncingLibrary ? 'Syncing…' : 'Refresh'}
+          </button>
         </div>
 
         {#if localItems.length === 0}
@@ -590,10 +625,25 @@
             <p class="text-[13px] text-ink-2">
               Watched folders are indexed in place. Lumen Player never moves or copies your files.
             </p>
-            <button type="button" class="btn btn-primary" onclick={handleAddFolder} disabled={indexingFolder}>
-              <Icon name="plus" size={13} />
-              {indexingFolder ? 'Indexing…' : 'Add folder'}
-            </button>
+            <div class="flex items-center gap-2">
+              {#if watchedFolders.length > 0}
+                <button
+                  type="button"
+                  class="btn btn-quiet"
+                  onclick={onRefreshLibrary}
+                  disabled={syncingLibrary}
+                  aria-label="Refresh folders"
+                  aria-busy={syncingLibrary}
+                >
+                  <Icon name="refresh" size={13} class={syncingLibrary ? 'animate-spin' : ''} />
+                  {syncingLibrary ? 'Syncing…' : 'Refresh'}
+                </button>
+              {/if}
+              <button type="button" class="btn btn-primary" onclick={handleAddFolder} disabled={indexingFolder}>
+                <Icon name="plus" size={13} />
+                {indexingFolder ? 'Indexing…' : 'Add folder'}
+              </button>
+            </div>
           </div>
 
           {#if watchedFolders.length === 0}

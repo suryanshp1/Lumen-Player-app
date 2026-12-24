@@ -163,6 +163,17 @@ export interface WatchedFolder {
   item_count: number;
 }
 
+export interface LibrarySyncResult {
+  added: number;
+  updated: number;
+  removed: number;
+  total: number;
+  folders_scanned: number;
+  folders_skipped: number;
+  synced_at: number;
+  already_running: boolean;
+}
+
 export interface ResumeRecord {
   path: string;
   position_sec: number;

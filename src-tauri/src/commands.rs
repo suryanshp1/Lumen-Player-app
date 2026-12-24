@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Response};
-use tauri::{AppHandle, State, Window};
+use tauri::{AppHandle, Emitter, State, Window};
 use tracing::{info, warn};
 
 use lumen_core::ai::{check_ai_environment, extract_audio_for_whisper, AiEnvironmentStatus};
@@ -883,6 +883,50 @@ pub async fn get_preview_frame(
     Ok(Response::new(bytes))
 }
 
+const MAX_LIBRARY_SCAN_ITEMS: usize = 5000;
+
+struct SyncFlagGuard(Arc<AtomicBool>);
+
+impl Drop for SyncFlagGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibrarySyncResult {
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub total: usize,
+    pub folders_scanned: usize,
+    pub folders_skipped: usize,
+    pub synced_at: i64,
+    pub already_running: bool,
+}
+
+fn scan_folder_with_missing(
+    root: &Path,
+    existing_paths: &[String],
+    max_items: usize,
+) -> (Vec<LibraryItem>, Vec<String>) {
+    let scanned = scan_folder(root, max_items);
+    // Avoid pruning if the folder hit max_items, so items past the scan cap are kept.
+    if scanned.len() >= max_items || existing_paths.is_empty() {
+        return (scanned, Vec::new());
+    }
+    let seen: std::collections::HashSet<&str> = scanned.iter().map(|i| i.path.as_str()).collect();
+    // Use symlink_metadata so macOS File Provider cloud-only stubs are never downloaded
+    // and only genuinely missing files are removed from the library index.
+    let missing = existing_paths
+        .iter()
+        .filter(|p| !seen.contains(p.as_str()))
+        .filter(|p| std::fs::symlink_metadata(p.as_str()).is_err())
+        .cloned()
+        .collect();
+    (scanned, missing)
+}
+
 #[tauri::command]
 pub async fn add_library_folder(
     state: State<'_, AppState>,
@@ -896,18 +940,131 @@ pub async fn add_library_folder(
         .to_string();
     let root_str = valid.to_string_lossy().into_owned();
 
-    let items = tokio::task::spawn_blocking(move || scan_folder(&valid, 5000))
-        .await
-        .map_err(|e| e.to_string())?;
+    let existing_paths = state
+        .db
+        .lock()
+        .ok()
+        .and_then(|db| db.list_library_paths_in_folder(&root_str).ok())
+        .unwrap_or_default();
+
+    let (items, missing) = tokio::task::spawn_blocking(move || {
+        scan_folder_with_missing(&valid, &existing_paths, MAX_LIBRARY_SCAN_ITEMS)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     let count = items.len();
 
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.add_watched_folder(&root_str, &label)
         .map_err(|e| e.to_string())?;
-    for item in &items {
-        let _ = db.upsert_library_item(item);
-    }
+    db.sync_folder_items(&root_str, &items, &missing)
+        .map_err(|e| e.to_string())?;
     Ok(count)
+}
+
+#[tauri::command]
+pub async fn refresh_library(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LibrarySyncResult, String> {
+    if state
+        .library_syncing
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        let total = state
+            .db
+            .lock()
+            .ok()
+            .and_then(|db| db.count_library_items().ok())
+            .unwrap_or(0);
+        return Ok(LibrarySyncResult {
+            added: 0,
+            updated: 0,
+            removed: 0,
+            total,
+            folders_scanned: 0,
+            folders_skipped: 0,
+            synced_at: unix_now(),
+            already_running: true,
+        });
+    }
+    let _guard = SyncFlagGuard(Arc::clone(&state.library_syncing));
+
+    let folder_inputs: Vec<(String, Vec<String>)> = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let folders = db.list_watched_folders().map_err(|e| e.to_string())?;
+        folders
+            .into_iter()
+            .map(|wf| {
+                let paths = db.list_library_paths_in_folder(&wf.path).unwrap_or_default();
+                (wf.path, paths)
+            })
+            .collect()
+    };
+
+    let scan_results = tokio::task::spawn_blocking(move || {
+        let mut out = Vec::with_capacity(folder_inputs.len());
+        let mut skipped = 0usize;
+        for (root_str, existing_paths) in folder_inputs {
+            let root = PathBuf::from(&root_str);
+            // Skip unmounted drives or offline NAS folders so indexed metadata is preserved.
+            if !root.is_dir() {
+                skipped += 1;
+                continue;
+            }
+            let (scanned, missing) =
+                scan_folder_with_missing(&root, &existing_paths, MAX_LIBRARY_SCAN_ITEMS);
+            out.push((root_str, scanned, missing));
+        }
+        (out, skipped)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let (scanned_folders, folders_skipped) = scan_results;
+    let folders_scanned = scanned_folders.len();
+    let mut added = 0usize;
+    let mut updated = 0usize;
+    let mut removed = 0usize;
+    let total = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        for (root_str, items, missing) in &scanned_folders {
+            let stats = db
+                .sync_folder_items(root_str, items, missing)
+                .map_err(|e| e.to_string())?;
+            added += stats.added;
+            updated += stats.updated;
+            removed += stats.removed;
+        }
+        db.count_library_items().map_err(|e| e.to_string())?
+    };
+
+    let result = LibrarySyncResult {
+        added,
+        updated,
+        removed,
+        total,
+        folders_scanned,
+        folders_skipped,
+        synced_at: unix_now(),
+        already_running: false,
+    };
+
+    if added > 0 || updated > 0 || removed > 0 {
+        let _ = app.emit("lumen://library-updated", &result);
+    }
+
+    info!(
+        added,
+        updated,
+        removed,
+        total,
+        folders_scanned,
+        folders_skipped,
+        "Library folders synced"
+    );
+    Ok(result)
 }
 
 #[tauri::command]

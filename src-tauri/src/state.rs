@@ -22,6 +22,7 @@ pub struct AppState {
     pub incognito: Arc<AtomicBool>,
     pub hud_visible: Arc<AtomicBool>,
     pub telemetry_active: Arc<AtomicBool>,
+    pub library_syncing: Arc<AtomicBool>,
     pub app_data_dir: PathBuf,
     pub playlist: Arc<Mutex<Vec<String>>>,
     pub active_media: Arc<Mutex<Option<ActiveMediaContext>>>,

@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::{params, Connection, Result};
@@ -125,6 +126,28 @@ pub struct WatchedFolder {
     pub label: String,
     pub added_at: i64,
     pub item_count: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FolderSyncStats {
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+}
+
+struct ExistingLibraryMeta {
+    title: String,
+    category: String,
+    year: Option<i64>,
+    season: Option<i64>,
+    episode: Option<i64>,
+    size_bytes: i64,
+    width: i64,
+    height: i64,
+    video_codec: String,
+    audio_codec: String,
+    is_hdr: bool,
+    folder_root: String,
 }
 
 pub struct LumenDb {
@@ -450,6 +473,191 @@ impl LumenDb {
         self.conn
             .execute("DELETE FROM watched_folders WHERE path = ?1", params![path])?;
         Ok(())
+    }
+
+    pub fn list_library_paths_in_folder(&self, folder_root: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path FROM library_items WHERE folder_root = ?1")?;
+        let rows = stmt.query_map(params![folder_root], |r| r.get(0))?;
+        rows.collect()
+    }
+
+    pub fn count_library_items(&self) -> Result<usize> {
+        let n: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM library_items", [], |r| r.get(0))?;
+        Ok(n.max(0) as usize)
+    }
+
+    /// Synchronizes scanned files for a single watched folder inside one transaction:
+    /// - Inserts new items
+    /// - Updates existing items only when scanner-owned fields changed (avoiding FTS churn)
+    /// - Preserves resume_sec, watched, last_played_at, and probed duration metadata
+    /// - Removes only paths explicitly confirmed missing by the caller
+    pub fn sync_folder_items(
+        &self,
+        folder_root: &str,
+        scanned: &[LibraryItem],
+        missing_paths: &[String],
+    ) -> Result<FolderSyncStats> {
+        let tx = self.conn.unchecked_transaction()?;
+        let existing: HashMap<String, ExistingLibraryMeta> = {
+            let mut stmt = tx.prepare(
+                "SELECT path, title, category, year, season, episode, size_bytes,
+                        width, height, video_codec, audio_codec, is_hdr, folder_root
+                 FROM library_items
+                 WHERE folder_root = ?1",
+            )?;
+            let rows = stmt.query_map(params![folder_root], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    ExistingLibraryMeta {
+                        title: r.get(1)?,
+                        category: r.get(2)?,
+                        year: r.get(3)?,
+                        season: r.get(4)?,
+                        episode: r.get(5)?,
+                        size_bytes: r.get(6)?,
+                        width: r.get(7)?,
+                        height: r.get(8)?,
+                        video_codec: r.get(9)?,
+                        audio_codec: r.get(10)?,
+                        is_hdr: r.get::<_, i64>(11)? != 0,
+                        folder_root: r.get(12)?,
+                    },
+                ))
+            })?;
+            let mut map = HashMap::new();
+            for row in rows {
+                let (p, m) = row?;
+                map.insert(p, m);
+            }
+            map
+        };
+
+        let mut stats = FolderSyncStats::default();
+        let mut seen_paths = HashSet::with_capacity(scanned.len());
+
+        for item in scanned {
+            seen_paths.insert(item.path.as_str());
+            if let Some(prev) = existing.get(&item.path) {
+                let changed = item.title != prev.title
+                    || item.category != prev.category
+                    || item.size_bytes != prev.size_bytes
+                    || item.folder_root != prev.folder_root
+                    || (item.year.is_some() && prev.year.is_none())
+                    || (item.season.is_some() && prev.season.is_none())
+                    || (item.episode.is_some() && prev.episode.is_none())
+                    || (item.width > 0 && prev.width == 0)
+                    || (item.height > 0 && prev.height == 0)
+                    || (!item.video_codec.is_empty() && prev.video_codec.is_empty())
+                    || (!item.audio_codec.is_empty() && prev.audio_codec.is_empty())
+                    || (item.is_hdr && !prev.is_hdr);
+                if changed {
+                    tx.execute(
+                        "UPDATE library_items
+                         SET title = ?2,
+                             category = ?3,
+                             year = COALESCE(year, ?4),
+                             season = COALESCE(season, ?5),
+                             episode = COALESCE(episode, ?6),
+                             size_bytes = ?7,
+                             width = CASE WHEN width > 0 THEN width ELSE ?8 END,
+                             height = CASE WHEN height > 0 THEN height ELSE ?9 END,
+                             video_codec = CASE WHEN video_codec != '' THEN video_codec ELSE ?10 END,
+                             audio_codec = CASE WHEN audio_codec != '' THEN audio_codec ELSE ?11 END,
+                             is_hdr = CASE WHEN is_hdr = 1 THEN 1 ELSE ?12 END,
+                             folder_root = ?13
+                         WHERE path = ?1",
+                        params![
+                            item.path,
+                            item.title,
+                            item.category,
+                            item.year,
+                            item.season,
+                            item.episode,
+                            item.size_bytes,
+                            item.width,
+                            item.height,
+                            item.video_codec,
+                            item.audio_codec,
+                            if item.is_hdr { 1 } else { 0 },
+                            item.folder_root,
+                        ],
+                    )?;
+                    stats.updated += 1;
+                }
+            } else {
+                let exists_elsewhere: bool = tx
+                    .query_row(
+                        "SELECT 1 FROM library_items WHERE path = ?1",
+                        params![item.path],
+                        |_| Ok(true),
+                    )
+                    .unwrap_or(false);
+                tx.execute(
+                    "INSERT INTO library_items (
+                        id, path, title, category, year, season, episode, duration_sec, size_bytes,
+                        width, height, video_codec, audio_codec, is_hdr, resume_sec, watched,
+                        added_at, last_played_at, folder_root
+                    ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                    ON CONFLICT(path) DO UPDATE SET
+                        title = excluded.title,
+                        category = excluded.category,
+                        year = COALESCE(library_items.year, excluded.year),
+                        season = COALESCE(library_items.season, excluded.season),
+                        episode = COALESCE(library_items.episode, excluded.episode),
+                        size_bytes = excluded.size_bytes,
+                        width = CASE WHEN library_items.width > 0 THEN library_items.width ELSE excluded.width END,
+                        height = CASE WHEN library_items.height > 0 THEN library_items.height ELSE excluded.height END,
+                        video_codec = CASE WHEN library_items.video_codec != '' THEN library_items.video_codec ELSE excluded.video_codec END,
+                        audio_codec = CASE WHEN library_items.audio_codec != '' THEN library_items.audio_codec ELSE excluded.audio_codec END,
+                        is_hdr = CASE WHEN library_items.is_hdr = 1 THEN 1 ELSE excluded.is_hdr END,
+                        folder_root = excluded.folder_root",
+                    params![
+                        item.id,
+                        item.path,
+                        item.title,
+                        item.category,
+                        item.year,
+                        item.season,
+                        item.episode,
+                        item.duration_sec,
+                        item.size_bytes,
+                        item.width,
+                        item.height,
+                        item.video_codec,
+                        item.audio_codec,
+                        if item.is_hdr { 1 } else { 0 },
+                        item.resume_sec,
+                        if item.watched { 1 } else { 0 },
+                        item.added_at,
+                        item.last_played_at,
+                        item.folder_root,
+                    ],
+                )?;
+                if exists_elsewhere {
+                    stats.updated += 1;
+                } else {
+                    stats.added += 1;
+                }
+            }
+        }
+
+        for missing in missing_paths {
+            if seen_paths.contains(missing.as_str()) {
+                continue;
+            }
+            let deleted = tx.execute(
+                "DELETE FROM library_items WHERE path = ?1 AND folder_root = ?2",
+                params![missing, folder_root],
+            )?;
+            stats.removed += deleted;
+        }
+
+        tx.commit()?;
+        Ok(stats)
     }
 
     pub fn get_library_item_by_path(&self, path: &str) -> Result<Option<LibraryItem>> {
@@ -1278,6 +1486,91 @@ mod tests {
         assert!(stream.needs_reauth);
         let local = all.iter().find(|r| r.source_kind == "local").unwrap();
         assert_eq!(local.title, "Blade.Runner");
+        let _ = std::fs::remove_file(p);
+    }
+
+    #[test]
+    fn sync_folder_items_adds_updates_prunes_and_preserves_progress() {
+        let p = std::env::temp_dir().join(format!("lumen_sync_{}.db", uuid::Uuid::new_v4()));
+        let db = LumenDb::open(&p).unwrap();
+        db.add_watched_folder("/media/movies", "movies").unwrap();
+
+        let make_item = |path: &str, title: &str, size_bytes: i64| LibraryItem {
+            id: uuid::Uuid::new_v4().to_string(),
+            path: path.to_string(),
+            title: title.to_string(),
+            category: "movie".to_string(),
+            year: Some(2024),
+            season: None,
+            episode: None,
+            duration_sec: 0.0,
+            size_bytes,
+            width: 1920,
+            height: 1080,
+            video_codec: "hevc".to_string(),
+            audio_codec: "eac3".to_string(),
+            is_hdr: false,
+            resume_sec: 0.0,
+            watched: false,
+            added_at: unix_now(),
+            last_played_at: None,
+            folder_root: "/media/movies".to_string(),
+        };
+
+        let a = make_item("/media/movies/Alpha.mkv", "Alpha", 100);
+        let b = make_item("/media/movies/Beta.mkv", "Beta", 200);
+        let s1 = db
+            .sync_folder_items("/media/movies", &[a.clone(), b.clone()], &[])
+            .unwrap();
+        assert_eq!(
+            s1,
+            FolderSyncStats {
+                added: 2,
+                updated: 0,
+                removed: 0
+            }
+        );
+
+        // Save playback progress on Alpha and confirm unchanged rescan is a no-op
+        db.save_resume(&a.path, 420.0, 5400.0, 1, 0).unwrap();
+        let s2 = db
+            .sync_folder_items("/media/movies", &[a.clone(), b.clone()], &[])
+            .unwrap();
+        assert_eq!(
+            s2,
+            FolderSyncStats {
+                added: 0,
+                updated: 0,
+                removed: 0
+            }
+        );
+
+        // Modify Alpha size, add Gamma, and mark Beta missing
+        let a_changed = make_item("/media/movies/Alpha.mkv", "Alpha", 150);
+        let c = make_item("/media/movies/Gamma.mkv", "Gamma", 300);
+        let s3 = db
+            .sync_folder_items(
+                "/media/movies",
+                &[a_changed, c],
+                &["/media/movies/Beta.mkv".to_string()],
+            )
+            .unwrap();
+        assert_eq!(
+            s3,
+            FolderSyncStats {
+                added: 1,
+                updated: 1,
+                removed: 1
+            }
+        );
+
+        let alpha = db.get_library_item_by_path(&a.path).unwrap().unwrap();
+        assert_eq!(alpha.size_bytes, 150);
+        assert!((alpha.resume_sec - 420.0).abs() < 0.01);
+        assert!((alpha.duration_sec - 5400.0).abs() < 0.01);
+        assert!(db.get_library_item_by_path(&b.path).unwrap().is_none());
+        assert_eq!(db.count_library_items().unwrap(), 2);
+
         let _ = std::fs::remove_file(p);
     }
 }

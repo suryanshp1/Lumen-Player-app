@@ -204,6 +204,9 @@
   let mediaServers = $state<MediaServerConfig[]>([]);
   let castProfiles = $state<any[]>([]);
   let activeSegments = $state<MediaSegment[]>([]);
+  let syncingLibrary = $state(false);
+  let lastLibrarySyncMs = 0;
+  const AUTO_LIBRARY_SYNC_COOLDOWN_MS = 60_000;
 
   const activeSegment = $derived(
     activeSegments.find(
@@ -413,6 +416,72 @@
       libraryItems = await api.queryLibrary('all', '');
     } catch {
       // ignore
+    }
+  }
+
+  function formatSyncSummary(added: number, updated: number, removed: number, skipped: number): string {
+    const parts: string[] = [];
+    if (added > 0) parts.push(`+${added} added`);
+    if (updated > 0) parts.push(`${updated} updated`);
+    if (removed > 0) parts.push(`${removed} removed`);
+    if (skipped > 0) parts.push(`${skipped} offline skipped`);
+    return parts.join(', ');
+  }
+
+  async function syncLibraryFiles(options: { manual?: boolean; force?: boolean } = {}) {
+    const manual = Boolean(options.manual);
+    if (!api.isTauriRuntime()) {
+      if (manual) showToast('Library sync requires the macOS app');
+      return;
+    }
+    if (!manual && !options.force && Date.now() - lastLibrarySyncMs < AUTO_LIBRARY_SYNC_COOLDOWN_MS) {
+      return;
+    }
+    if (syncingLibrary) {
+      if (manual) showToast('Library sync already in progress');
+      return;
+    }
+    syncingLibrary = true;
+    try {
+      const res = await api.refreshLibrary();
+      if (!res.already_running) {
+        lastLibrarySyncMs = Date.now();
+      }
+      const changed = res.added > 0 || res.updated > 0 || res.removed > 0;
+      if (changed || manual) {
+        await refreshLibrary();
+      }
+      if (manual) {
+        if (res.already_running) {
+          showToast('Library sync already in progress');
+        } else if (res.folders_scanned === 0 && res.folders_skipped === 0) {
+          showToast('No watched folders to sync');
+        } else if (!changed) {
+          showToast(
+            res.folders_skipped > 0
+              ? `Library up to date (${res.folders_skipped} offline skipped)`
+              : 'Library is up to date'
+          );
+        } else {
+          showToast(`Synced: ${formatSyncSummary(res.added, res.updated, res.removed, res.folders_skipped)}`);
+        }
+      } else if (res.added > 0 || res.removed > 0) {
+        showToast(`Library updated: ${formatSyncSummary(res.added, res.updated, res.removed, 0)}`);
+      }
+    } catch (e) {
+      if (manual) showToast(`Sync failed: ${e}`);
+    } finally {
+      syncingLibrary = false;
+    }
+  }
+
+  function handleWindowFocus() {
+    if (!showHub && hasActiveMedia) {
+      scheduleHudHide();
+    }
+    // Keep library fresh on refocus when browsing Library or idle/paused.
+    if (showHub || !hasActiveMedia || isPaused) {
+      syncLibraryFiles();
     }
   }
 
@@ -1200,7 +1269,10 @@
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
       e.preventDefault();
       showHub = !showHub;
-      if (showHub) refreshHistory();
+      if (showHub) {
+        refreshHistory();
+        syncLibraryFiles();
+      }
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
@@ -1320,6 +1392,7 @@
     let unlistenFs: (() => void) | null = null;
     let unlistenAudioRoute: (() => void) | null = null;
     let unlistenOpenFiles: (() => void) | null = null;
+    let unlistenLibraryUpdated: (() => void) | null = null;
     const onBrowserFsChange = () => {
       if (!api.isTauriRuntime()) {
         isFullscreen = Boolean(document.fullscreenElement);
@@ -1410,8 +1483,25 @@
         })
         .catch(() => {});
 
+      api
+        .subscribeLibraryUpdated(() => {
+          if (!syncingLibrary) {
+            refreshLibrary();
+          }
+        })
+        .then((fn) => {
+          if (disposed) {
+            fn();
+            return;
+          }
+          unlistenLibraryUpdated = fn;
+        })
+        .catch(() => {});
+
       api.queryLibrary('all', '').then((items) => (libraryItems = items)).catch(() => {});
       refreshHistory();
+      // Background sync after initial cached DB load so cold start stays instant.
+      syncLibraryFiles({ force: true });
 
       api
         .subscribeTelemetry((snap) => {
@@ -1464,6 +1554,7 @@
       if (unlistenFs) unlistenFs();
       if (unlistenAudioRoute) unlistenAudioRoute();
       if (unlistenOpenFiles) unlistenOpenFiles();
+      if (unlistenLibraryUpdated) unlistenLibraryUpdated();
       if (hideHudTimer) clearTimeout(hideHudTimer);
       if (toastTimer) clearTimeout(toastTimer);
       if (clickPauseTimer) clearTimeout(clickPauseTimer);
@@ -1494,7 +1585,7 @@
   onpointerdown={() => !showHub && hasActiveMedia && wakeHud('pointer')}
   onwheel={() => !showHub && hasActiveMedia && wakeHud('pointer')}
   onfocusin={() => !showHub && hasActiveMedia && wakeHud('input')}
-  onfocus={() => !showHub && hasActiveMedia && scheduleHudHide()}
+  onfocus={handleWindowFocus}
   onblur={handleWindowBlur}
   onresize={() => (viewportHeightPx = window.innerHeight)}
 />
@@ -1530,6 +1621,7 @@
           onclick={() => {
             showHub = true;
             refreshHistory();
+            syncLibraryFiles();
           }}
           title="Open library (⌘L)"
         >
@@ -1712,6 +1804,7 @@
       {shortcutPreset}
       {gestureConfig}
       hasActivePlayback={hasActiveMedia}
+      {syncingLibrary}
       onSelectSection={(s) => (hubSection = s)}
       onShortcutPresetChange={setShortcutPreset}
       onGestureConfigChange={updateGestureConfig}
@@ -1723,6 +1816,7 @@
       onOpenPalette={() => (paletteOpen = true)}
       onReturnToPlayer={() => (showHub = false)}
       onLibraryChanged={refreshLibrary}
+      onRefreshLibrary={() => syncLibraryFiles({ manual: true })}
       onHistoryChanged={refreshHistory}
       onServersChanged={(list) => (mediaServers = list)}
       onToast={showToast}

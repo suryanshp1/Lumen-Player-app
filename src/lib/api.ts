@@ -11,6 +11,7 @@ import type {
   HistoryFilter,
   HistoryReplayResult,
   LibraryItem,
+  LibrarySyncResult,
   MediaServerConfig,
   MediaSegment,
   OpenMediaResult,
@@ -185,6 +186,16 @@ export async function getPreviewFrame(seconds: number): Promise<ArrayBuffer> {
 
 export async function addLibraryFolder(folderPath: string): Promise<number> {
   return invoke('add_library_folder', { folderPath });
+}
+
+export async function refreshLibrary(): Promise<LibrarySyncResult> {
+  return invoke('refresh_library');
+}
+
+export async function subscribeLibraryUpdated(
+  onUpdate: (result: LibrarySyncResult) => void
+): Promise<UnlistenFn> {
+  return listen<LibrarySyncResult>('lumen://library-updated', (ev) => onUpdate(ev.payload));
 }
 
 export async function removeLibraryFolder(folderPath: string): Promise<void> {
