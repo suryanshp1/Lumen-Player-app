@@ -55,14 +55,6 @@
       "entitlements": "Entitlements.plist",
       "exceptionDomain": null
     },
-    "fileAssociations": [
-      {
-        "ext": ["mkv", "mp4", "m4v", "mov", "avi", "webm", "flv", "wmv", "ts", "m2ts", "rmvb", "ogv", "vob", "iso"],
-        "name": "Lumen Player Video File",
-        "role": "Viewer",
-        "mimeType": "video/x-matroska"
-      }
-    ],
     "shortDescription": "Reference-grade macOS HDR video player",
     "longDescription": "Lumen Player is a free, GPLv3 open-source macOS video player built with Rust, Tauri v2, libmpv 0.42, Metal, and Liquid Glass."
   }
