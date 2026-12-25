@@ -468,8 +468,10 @@ impl LumenDb {
     }
 
     pub fn remove_watched_folder(&self, path: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM library_items WHERE folder_root = ?1", params![path])?;
+        self.conn.execute(
+            "DELETE FROM library_items WHERE folder_root = ?1",
+            params![path],
+        )?;
         self.conn
             .execute("DELETE FROM watched_folders WHERE path = ?1", params![path])?;
         Ok(())
@@ -810,7 +812,13 @@ impl LumenDb {
              SET resume_sec = ?2, duration_sec = CASE WHEN ?3 > 0 THEN ?3 ELSE duration_sec END,
                  watched = ?4, last_played_at = ?5
              WHERE path = ?1",
-            params![path, if watched { 0.0 } else { position_sec }, duration_sec, if watched { 1 } else { 0 }, now],
+            params![
+                path,
+                if watched { 0.0 } else { position_sec },
+                duration_sec,
+                if watched { 1 } else { 0 },
+                now
+            ],
         )?;
         Ok(())
     }
@@ -1027,8 +1035,10 @@ impl LumenDb {
             "DELETE FROM watch_history WHERE target_key = ?1",
             params![target_key],
         )?;
-        self.conn
-            .execute("DELETE FROM resume_state WHERE path = ?1", params![target_key])?;
+        self.conn.execute(
+            "DELETE FROM resume_state WHERE path = ?1",
+            params![target_key],
+        )?;
         self.conn.execute(
             "UPDATE library_items SET resume_sec = 0, watched = 0, last_played_at = NULL WHERE path = ?1",
             params![target_key],
@@ -1059,8 +1069,10 @@ impl LumenDb {
             params![target_key, w],
         )?;
         if watched {
-            self.conn
-                .execute("DELETE FROM resume_state WHERE path = ?1", params![target_key])?;
+            self.conn.execute(
+                "DELETE FROM resume_state WHERE path = ?1",
+                params![target_key],
+            )?;
         } else {
             self.conn.execute(
                 "UPDATE resume_state SET position_sec = 0 WHERE path = ?1",
@@ -1377,21 +1389,45 @@ mod tests {
         })
         .unwrap();
 
-        let rec = db.get_history_entry("/tmp/Dune.Part.Two.mkv").unwrap().unwrap();
+        let rec = db
+            .get_history_entry("/tmp/Dune.Part.Two.mkv")
+            .unwrap()
+            .unwrap();
         assert_eq!(rec.play_count, 2);
         assert_eq!(rec.year, Some(2024));
 
         // Under RESUME_MIN_SEC stores 0.0
-        db.update_history_progress("/tmp/Dune.Part.Two.mkv", 2.5, 9900.0, 3840, 2160, "hevc", "truehd", true)
+        db.update_history_progress(
+            "/tmp/Dune.Part.Two.mkv",
+            2.5,
+            9900.0,
+            3840,
+            2160,
+            "hevc",
+            "truehd",
+            true,
+        )
+        .unwrap();
+        let early = db
+            .get_history_entry("/tmp/Dune.Part.Two.mkv")
+            .unwrap()
             .unwrap();
-        let early = db.get_history_entry("/tmp/Dune.Part.Two.mkv").unwrap().unwrap();
         assert_eq!(early.position_sec, 0.0);
         assert!(!early.watched);
         assert!(early.is_hdr);
 
         // Mid-video persists position and shows in in_progress
-        db.update_history_progress("/tmp/Dune.Part.Two.mkv", 1200.0, 9900.0, 3840, 2160, "hevc", "truehd", true)
-            .unwrap();
+        db.update_history_progress(
+            "/tmp/Dune.Part.Two.mkv",
+            1200.0,
+            9900.0,
+            3840,
+            2160,
+            "hevc",
+            "truehd",
+            true,
+        )
+        .unwrap();
         let in_prog = db.query_history(Some("in_progress"), None, 50).unwrap();
         assert_eq!(in_prog.len(), 1);
         assert!((in_prog[0].position_sec - 1200.0).abs() < 0.01);
@@ -1426,18 +1462,36 @@ mod tests {
         for q in ["AND", "OR", "NOT", "NEAR", "dune AND", "s"] {
             assert!(db.query_history(Some("all"), Some(q), 50).is_ok());
         }
-        assert_eq!(db.query_history(Some("all"), Some("sev"), 50).unwrap().len(), 1);
+        assert_eq!(
+            db.query_history(Some("all"), Some("sev"), 50)
+                .unwrap()
+                .len(),
+            1
+        );
 
         // >= 92% marks watched and clears resumable position
-        db.update_history_progress("/tmp/Dune.Part.Two.mkv", 9500.0, 9900.0, 3840, 2160, "hevc", "truehd", true)
-            .unwrap();
+        db.update_history_progress(
+            "/tmp/Dune.Part.Two.mkv",
+            9500.0,
+            9900.0,
+            3840,
+            2160,
+            "hevc",
+            "truehd",
+            true,
+        )
+        .unwrap();
         let done = db.query_history(Some("completed"), None, 50).unwrap();
         assert_eq!(done.len(), 1);
         assert_eq!(done[0].position_sec, 0.0);
 
         // Toggle unwatched and delete
-        db.set_history_watched("/tmp/Dune.Part.Two.mkv", false).unwrap();
-        assert!(db.query_history(Some("completed"), None, 50).unwrap().is_empty());
+        db.set_history_watched("/tmp/Dune.Part.Two.mkv", false)
+            .unwrap();
+        assert!(db
+            .query_history(Some("completed"), None, 50)
+            .unwrap()
+            .is_empty());
 
         db.remove_history_entry("remote:srv1:item9").unwrap();
         assert_eq!(db.count_history().unwrap(), 1);

@@ -119,18 +119,26 @@ impl SeekState {
             return Some(next);
         }
         self.pending = match (self.pending, next) {
-            (Some(PendingSeek::Relative { delta: d1, exact: e1 }), PendingSeek::Relative { delta: d2, exact: e2 }) => {
+            (
                 Some(PendingSeek::Relative {
-                    delta: d1 + d2,
-                    exact: e1 || e2,
-                })
-            }
-            (Some(PendingSeek::Absolute { seconds, exact: e1 }), PendingSeek::Relative { delta, exact: e2 }) => {
-                Some(PendingSeek::Absolute {
-                    seconds: (seconds + delta).max(0.0),
-                    exact: e1 || e2,
-                })
-            }
+                    delta: d1,
+                    exact: e1,
+                }),
+                PendingSeek::Relative {
+                    delta: d2,
+                    exact: e2,
+                },
+            ) => Some(PendingSeek::Relative {
+                delta: d1 + d2,
+                exact: e1 || e2,
+            }),
+            (
+                Some(PendingSeek::Absolute { seconds, exact: e1 }),
+                PendingSeek::Relative { delta, exact: e2 },
+            ) => Some(PendingSeek::Absolute {
+                seconds: (seconds + delta).max(0.0),
+                exact: e1 || e2,
+            }),
             (_, other) => Some(other),
         };
         None
@@ -225,7 +233,12 @@ fn dispatch_seek_raw(handle: *mut sys::mpv_handle, seek: PendingSeek) -> Result<
     let c_cmd = CString::new("seek").map_err(|_| MpvError::InvalidString)?;
     let c_target = CString::new(target).map_err(|_| MpvError::InvalidString)?;
     let c_mode = CString::new(mode).map_err(|_| MpvError::InvalidString)?;
-    let mut ptrs: [*const c_char; 4] = [c_cmd.as_ptr(), c_target.as_ptr(), c_mode.as_ptr(), ptr::null()];
+    let mut ptrs: [*const c_char; 4] = [
+        c_cmd.as_ptr(),
+        c_target.as_ptr(),
+        c_mode.as_ptr(),
+        ptr::null(),
+    ];
     check(unsafe { sys::mpv_command_async(handle, SEEK_REPLY_TAG, ptrs.as_mut_ptr()) })
 }
 
@@ -291,7 +304,9 @@ pub fn build_audio_filter_chain(
 
                 // Only upmix mono/stereo; preserve native 5.1/7.1 beds untouched.
                 if input_channels <= 2 && cfg.spatial_upmix_stereo {
-                    head.push_str(",aformat=channel_layouts=stereo,surround=chl_in=stereo:chl_out=7.1");
+                    head.push_str(
+                        ",aformat=channel_layouts=stereo,surround=chl_in=stereo:chl_out=7.1",
+                    );
                 }
                 head.push_str(",aformat=channel_layouts=7.1[s]");
 
@@ -487,7 +502,11 @@ impl MpvPlayer {
         let _ = player.set_option_string("gamut-mapping-mode", "perceptual");
         let _ = player.set_option_string(
             "video-sync",
-            if use_render_api { "audio" } else { "display-resample" },
+            if use_render_api {
+                "audio"
+            } else {
+                "display-resample"
+            },
         );
         if use_render_api {
             // CAOpenGLLayer handles display timing with BLOCK_FOR_TARGET_TIME=0.
@@ -662,7 +681,9 @@ impl MpvPlayer {
 
     pub fn observe_property(&self, name: &str) -> Result<(), MpvError> {
         let c_name = CString::new(name).map_err(|_| MpvError::InvalidString)?;
-        check(unsafe { sys::mpv_observe_property(self.handle.0, 0, c_name.as_ptr(), sys::MPV_FORMAT_NONE) })
+        check(unsafe {
+            sys::mpv_observe_property(self.handle.0, 0, c_name.as_ptr(), sys::MPV_FORMAT_NONE)
+        })
     }
 
     pub fn command(&self, args: &[&str]) -> Result<(), MpvError> {
@@ -915,7 +936,11 @@ impl MpvPlayer {
     }
 
     pub fn frame_step(&self, forward: bool) -> Result<(), MpvError> {
-        let cmd = if forward { "frame-step" } else { "frame-back-step" };
+        let cmd = if forward {
+            "frame-step"
+        } else {
+            "frame-back-step"
+        };
         self.command(&[cmd])
     }
 
@@ -1020,7 +1045,8 @@ impl MpvPlayer {
         } else {
             self.set_property_string("audio-spdif", "")?;
         }
-        self.passthrough_active.store(passthrough, Ordering::Release);
+        self.passthrough_active
+            .store(passthrough, Ordering::Release);
         let _ = self.reapply_equalizer();
         Ok(())
     }
@@ -1072,7 +1098,10 @@ impl MpvPlayer {
             bypass,
         );
         {
-            let prev = self.last_applied_af.lock().unwrap_or_else(|e| e.into_inner());
+            let prev = self
+                .last_applied_af
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if *prev == chain {
                 return Ok(());
             }
@@ -1081,7 +1110,10 @@ impl MpvPlayer {
         if let Err(ref e) = res {
             warn!(error = %e, chain = %chain, "Failed applying audio filter chain");
         } else {
-            *self.last_applied_af.lock().unwrap_or_else(|e| e.into_inner()) = chain;
+            *self
+                .last_applied_af
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = chain;
         }
         res
     }
@@ -1130,7 +1162,8 @@ impl MpvPlayer {
 
         // Auto-crop: enable cropdetect metadata filter; snapshot() applies detected video-crop.
         if cfg.auto_crop {
-            let _ = self.set_property_string("vf", "@lumencrop:cropdetect=limit=24:round=2:reset=0");
+            let _ =
+                self.set_property_string("vf", "@lumencrop:cropdetect=limit=24:round=2:reset=0");
             if let Ok(mut m) = self.cached_meta.write() {
                 m.last_crop_spec.clear();
                 m.last_crop_check = None;
@@ -1251,8 +1284,16 @@ impl MpvPlayer {
         Ok(())
     }
 
-    pub fn screenshot_to_file(&self, output_path: &str, include_subtitles: bool) -> Result<(), MpvError> {
-        let mode = if include_subtitles { "subtitles" } else { "video" };
+    pub fn screenshot_to_file(
+        &self,
+        output_path: &str,
+        include_subtitles: bool,
+    ) -> Result<(), MpvError> {
+        let mode = if include_subtitles {
+            "subtitles"
+        } else {
+            "video"
+        };
         self.command(&["screenshot-to-file", output_path, mode])
     }
 
@@ -1261,13 +1302,18 @@ impl MpvPlayer {
         let title = self
             .get_string("media-title")
             .or_else(|| {
-                path.as_deref()
-                    .and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()))
+                path.as_deref().and_then(|p| {
+                    Path::new(p)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                })
             })
             .unwrap_or_default();
 
         let gamma = self.get_string("video-params/gamma").unwrap_or_default();
-        let primaries = self.get_string("video-params/primaries").unwrap_or_default();
+        let primaries = self
+            .get_string("video-params/primaries")
+            .unwrap_or_default();
         let sig_peak = self.get_double("video-params/sig-peak").unwrap_or(0.0);
         let is_hdr = matches!(gamma.as_str(), "pq" | "hlg") || sig_peak > 1.05;
 
@@ -1305,7 +1351,9 @@ impl MpvPlayer {
         let video_width = self.get_i64("video-params/w").unwrap_or(0);
         let video_height = self.get_i64("video-params/h").unwrap_or(0);
         let video_codec = self.get_string("video-codec").unwrap_or_default();
-        let pixel_format = self.get_string("video-params/pixelformat").unwrap_or_default();
+        let pixel_format = self
+            .get_string("video-params/pixelformat")
+            .unwrap_or_default();
         let hwdec = self
             .get_string("hwdec-current")
             .unwrap_or_else(|| "none".to_string());
@@ -1424,10 +1472,26 @@ impl MpvPlayer {
             if should_check {
                 if let Some(meta_json) = self.get_string("vf-metadata/lumencrop") {
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&meta_json) {
-                        let w = v.get("lavfi.crop.w").and_then(|x| x.as_str()).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
-                        let h = v.get("lavfi.crop.h").and_then(|x| x.as_str()).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
-                        let x = v.get("lavfi.crop.x").and_then(|x| x.as_str()).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
-                        let y = v.get("lavfi.crop.y").and_then(|x| x.as_str()).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                        let w = v
+                            .get("lavfi.crop.w")
+                            .and_then(|x| x.as_str())
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let h = v
+                            .get("lavfi.crop.h")
+                            .and_then(|x| x.as_str())
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let x = v
+                            .get("lavfi.crop.x")
+                            .and_then(|x| x.as_str())
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let y = v
+                            .get("lavfi.crop.y")
+                            .and_then(|x| x.as_str())
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(0);
                         let (src_w, src_h, prev_spec) = self
                             .cached_meta
                             .read()
@@ -1545,11 +1609,21 @@ impl MpvPlayer {
             unsafe {
                 sys::mpv_wakeup(self.handle.0);
             }
-            if let Some(join) = self.event_thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            if let Some(join) = self
+                .event_thread
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+            {
                 let _ = join.join();
             }
             // Free any attached mpv_render_context BEFORE mpv_terminate_destroy.
-            if let Some(hook) = self.on_shutdown.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            if let Some(hook) = self
+                .on_shutdown
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+            {
                 hook();
             }
             // Wait for any in-flight get/set/command FFI calls to finish before destroying handle.
@@ -1646,22 +1720,58 @@ mod tests {
     fn seek_state_coalesces_rapid_seeks() {
         let mut s = SeekState::default();
         assert_eq!(
-            s.queue(PendingSeek::Relative { delta: 5.0, exact: false }),
-            Some(PendingSeek::Relative { delta: 5.0, exact: false })
+            s.queue(PendingSeek::Relative {
+                delta: 5.0,
+                exact: false
+            }),
+            Some(PendingSeek::Relative {
+                delta: 5.0,
+                exact: false
+            })
         );
         // Rapid taps while in-flight accumulate smoothly without flooding mpv.
-        assert_eq!(s.queue(PendingSeek::Relative { delta: 5.0, exact: false }), None);
-        assert_eq!(s.queue(PendingSeek::Relative { delta: 10.0, exact: false }), None);
+        assert_eq!(
+            s.queue(PendingSeek::Relative {
+                delta: 5.0,
+                exact: false
+            }),
+            None
+        );
+        assert_eq!(
+            s.queue(PendingSeek::Relative {
+                delta: 10.0,
+                exact: false
+            }),
+            None
+        );
         assert_eq!(
             s.complete_and_take_next(),
-            Some(PendingSeek::Relative { delta: 15.0, exact: false })
+            Some(PendingSeek::Relative {
+                delta: 15.0,
+                exact: false
+            })
         );
         // Latest absolute seek wins during scrubbing.
-        assert_eq!(s.queue(PendingSeek::Absolute { seconds: 100.0, exact: false }), None);
-        assert_eq!(s.queue(PendingSeek::Absolute { seconds: 240.0, exact: false }), None);
+        assert_eq!(
+            s.queue(PendingSeek::Absolute {
+                seconds: 100.0,
+                exact: false
+            }),
+            None
+        );
+        assert_eq!(
+            s.queue(PendingSeek::Absolute {
+                seconds: 240.0,
+                exact: false
+            }),
+            None
+        );
         assert_eq!(
             s.complete_and_take_next(),
-            Some(PendingSeek::Absolute { seconds: 240.0, exact: false })
+            Some(PendingSeek::Absolute {
+                seconds: 240.0,
+                exact: false
+            })
         );
         assert_eq!(s.complete_and_take_next(), None);
         assert!(!s.in_flight);

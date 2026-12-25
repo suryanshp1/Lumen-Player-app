@@ -44,7 +44,10 @@ pub fn load_cast_profiles(json_content: &str) -> Vec<CastProfile> {
 pub fn match_profile_id(banner: &str, profiles: &[CastProfile]) -> String {
     let low = banner.to_ascii_lowercase();
     for p in profiles {
-        if p.match_keywords.iter().any(|k| low.contains(&k.to_ascii_lowercase())) {
+        if p.match_keywords
+            .iter()
+            .any(|k| low.contains(&k.to_ascii_lowercase()))
+        {
             return p.id.clone();
         }
     }
@@ -113,7 +116,12 @@ pub async fn discover_lan_devices(
                     let display = if server.is_empty() {
                         format!("DLNA Renderer ({})", addr.ip())
                     } else {
-                        server.split('/').next().unwrap_or(&server).trim().to_string()
+                        server
+                            .split('/')
+                            .next()
+                            .unwrap_or(&server)
+                            .trim()
+                            .to_string()
                     };
                     devices.push(DiscoveredCastDevice {
                         id: dedup,

@@ -82,7 +82,11 @@ pub async fn search_subtitles(
     }
 
     let mut params: Vec<(&str, String)> = Vec::new();
-    let lang = if languages.trim().is_empty() { "en" } else { languages.trim() };
+    let lang = if languages.trim().is_empty() {
+        "en"
+    } else {
+        languages.trim()
+    };
     params.push(("languages", lang.to_string()));
     params.push(("order_by", "download_count".to_string()));
     params.push(("order_direction", "desc".to_string()));
@@ -166,7 +170,10 @@ pub async fn download_subtitle(
             body: "Failed to download subtitle file".to_string(),
         });
     }
-    if dl.content_length().is_some_and(|n| n > MAX_SUBTITLE_BYTES as u64) {
+    if dl
+        .content_length()
+        .is_some_and(|n| n > MAX_SUBTITLE_BYTES as u64)
+    {
         return Err(OpenSubtitlesError::UnsafeDownload);
     }
     let bytes = dl.bytes().await?;
@@ -273,8 +280,14 @@ mod tests {
 
     #[test]
     fn sanitizes_traversal_subtitle_names() {
-        assert_eq!(sanitize_subtitle_filename("../../../etc/passwd", 7), "osdb-7.srt");
+        assert_eq!(
+            sanitize_subtitle_filename("../../../etc/passwd", 7),
+            "osdb-7.srt"
+        );
         assert_eq!(sanitize_subtitle_filename(".hidden.srt", 8), "hidden.srt");
-        assert_eq!(sanitize_subtitle_filename("Dune.2021.en.srt", 9), "Dune.2021.en.srt");
+        assert_eq!(
+            sanitize_subtitle_filename("Dune.2021.en.srt", 9),
+            "Dune.2021.en.srt"
+        );
     }
 }

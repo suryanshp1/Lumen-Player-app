@@ -34,30 +34,77 @@ pub fn check_ai_environment(models_dir: &Path, unified_memory_gb: u64) -> AiEnvi
     let ytdlp_available = which_exists("yt-dlp");
 
     let catalog = vec![
-        ("whisper-tiny", "Whisper Tiny", "asr", 75, 4, false, "ggml-tiny.bin", "Ultra-fast draft captions on any Mac."),
-        ("whisper-small", "Whisper Small", "asr", 466, 8, true, "ggml-small.bin", "Best speed/accuracy balance for Apple Silicon."),
-        ("whisper-large-v3", "Whisper Large v3", "asr", 3100, 16, false, "ggml-large-v3.bin", "Cinema-grade multilingual transcription."),
-        ("qwen2.5-3b-q4", "Qwen 2.5 3B Q4_K_M", "llm", 2100, 8, true, "qwen2.5-3b-instruct-q4_k_m.gguf", "Offline 5-line sliding-window subtitle translation."),
-        ("gemma4-e4b-q4", "Gemma 4 E4B Q4_K_M", "llm", 3400, 16, false, "gemma-4-e4b-q4_k_m.gguf", "High-nuance contextual idiom translation."),
+        (
+            "whisper-tiny",
+            "Whisper Tiny",
+            "asr",
+            75,
+            4,
+            false,
+            "ggml-tiny.bin",
+            "Ultra-fast draft captions on any Mac.",
+        ),
+        (
+            "whisper-small",
+            "Whisper Small",
+            "asr",
+            466,
+            8,
+            true,
+            "ggml-small.bin",
+            "Best speed/accuracy balance for Apple Silicon.",
+        ),
+        (
+            "whisper-large-v3",
+            "Whisper Large v3",
+            "asr",
+            3100,
+            16,
+            false,
+            "ggml-large-v3.bin",
+            "Cinema-grade multilingual transcription.",
+        ),
+        (
+            "qwen2.5-3b-q4",
+            "Qwen 2.5 3B Q4_K_M",
+            "llm",
+            2100,
+            8,
+            true,
+            "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "Offline 5-line sliding-window subtitle translation.",
+        ),
+        (
+            "gemma4-e4b-q4",
+            "Gemma 4 E4B Q4_K_M",
+            "llm",
+            3400,
+            16,
+            false,
+            "gemma-4-e4b-q4_k_m.gguf",
+            "High-nuance contextual idiom translation.",
+        ),
     ];
 
     let models = catalog
         .into_iter()
-        .map(|(id, name, role, size_mb, min_ram_gb, rec, filename, desc)| {
-            let installed = models_dir.join(filename).exists();
-            let blocked_by_ram = unified_memory_gb < min_ram_gb;
-            AiModelSpec {
-                id: id.to_string(),
-                name: name.to_string(),
-                role: role.to_string(),
-                size_mb,
-                min_ram_gb,
-                recommended: rec && !blocked_by_ram,
-                installed,
-                blocked_by_ram,
-                description: desc.to_string(),
-            }
-        })
+        .map(
+            |(id, name, role, size_mb, min_ram_gb, rec, filename, desc)| {
+                let installed = models_dir.join(filename).exists();
+                let blocked_by_ram = unified_memory_gb < min_ram_gb;
+                AiModelSpec {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    role: role.to_string(),
+                    size_mb,
+                    min_ram_gb,
+                    recommended: rec && !blocked_by_ram,
+                    installed,
+                    blocked_by_ram,
+                    description: desc.to_string(),
+                }
+            },
+        )
         .collect();
 
     AiEnvironmentStatus {

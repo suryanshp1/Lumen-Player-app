@@ -33,7 +33,13 @@ fn cancel_active_child() {
     }
 }
 
-fn run_ffmpeg_preview(ffmpeg: &Path, media_path: &Path, ts: &str, use_hwaccel: bool, gen: u64) -> Option<Vec<u8>> {
+fn run_ffmpeg_preview(
+    ffmpeg: &Path,
+    media_path: &Path,
+    ts: &str,
+    use_hwaccel: bool,
+    gen: u64,
+) -> Option<Vec<u8>> {
     if PREVIEW_GEN.load(Ordering::Acquire) != gen {
         return None;
     }

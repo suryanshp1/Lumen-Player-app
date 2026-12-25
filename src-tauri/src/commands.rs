@@ -431,7 +431,9 @@ pub fn set_cursor_hidden(window: Window, hidden: bool) -> Result<(), String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        window.set_cursor_visible(!hidden).map_err(|e| e.to_string())
+        window
+            .set_cursor_visible(!hidden)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -460,7 +462,14 @@ pub async fn open_media(
 
     state
         .mpv
-        .load_file(&validated, if resume_sec > 2.0 { Some(resume_sec) } else { None })
+        .load_file(
+            &validated,
+            if resume_sec > 2.0 {
+                Some(resume_sec)
+            } else {
+                None
+            },
+        )
         .map_err(|e| e.to_string())?;
 
     if is_url {
@@ -540,11 +549,7 @@ pub async fn open_media(
             *pl = siblings.clone();
         }
         for sub in sub_list {
-            if state
-                .mpv
-                .add_subtitle_file(&sub.to_string_lossy())
-                .is_ok()
-            {
+            if state.mpv.add_subtitle_file(&sub.to_string_lossy()).is_ok() {
                 subtitles_loaded += 1;
             }
         }
@@ -582,7 +587,11 @@ pub fn stop_playback(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn seek_absolute(state: State<'_, AppState>, seconds: f64, exact: Option<bool>) -> Result<(), String> {
+pub fn seek_absolute(
+    state: State<'_, AppState>,
+    seconds: f64,
+    exact: Option<bool>,
+) -> Result<(), String> {
     state
         .mpv
         .seek_absolute(seconds, exact.unwrap_or(false))
@@ -655,7 +664,10 @@ pub fn add_subtitle_file(state: State<'_, AppState>, path: String) -> Result<(),
 
 #[tauri::command]
 pub fn set_audio_delay(state: State<'_, AppState>, seconds: f64) -> Result<(), String> {
-    state.mpv.set_audio_delay(seconds).map_err(|e| e.to_string())?;
+    state
+        .mpv
+        .set_audio_delay(seconds)
+        .map_err(|e| e.to_string())?;
     let eq = state.mpv.get_equalizer();
     let caps = state
         .capabilities
@@ -764,11 +776,7 @@ pub fn set_video_zoom(state: State<'_, AppState>, zoom: f64) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn set_video_pan(
-    state: State<'_, AppState>,
-    pan_x: f64,
-    pan_y: f64,
-) -> Result<(), String> {
+pub fn set_video_pan(state: State<'_, AppState>, pan_x: f64, pan_y: f64) -> Result<(), String> {
     state
         .mpv
         .set_video_pan(pan_x, pan_y)
@@ -777,10 +785,7 @@ pub fn set_video_pan(
 
 #[tauri::command]
 pub fn reset_video_geometry(state: State<'_, AppState>) -> Result<(), String> {
-    state
-        .mpv
-        .reset_video_geometry()
-        .map_err(|e| e.to_string())
+    state.mpv.reset_video_geometry().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -830,7 +835,10 @@ pub fn is_fullscreen(window: Window) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn take_screenshot(state: State<'_, AppState>, include_subtitles: bool) -> Result<String, String> {
+pub fn take_screenshot(
+    state: State<'_, AppState>,
+    include_subtitles: bool,
+) -> Result<String, String> {
     let dir = dirs::picture_dir()
         .or_else(dirs::desktop_dir)
         .unwrap_or_else(|| state.app_data_dir.clone());
@@ -874,12 +882,11 @@ pub async fn get_preview_frame(
     if path.contains("://") {
         return Err("Preview thumbnails disabled for remote streams".to_string());
     }
-    let bytes = tokio::task::spawn_blocking(move || {
-        extract_preview_frame_jpeg(Path::new(&path), seconds)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .ok_or_else(|| "Could not extract preview frame".to_string())?;
+    let bytes =
+        tokio::task::spawn_blocking(move || extract_preview_frame_jpeg(Path::new(&path), seconds))
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Could not extract preview frame".to_string())?;
     Ok(Response::new(bytes))
 }
 
@@ -997,7 +1004,9 @@ pub async fn refresh_library(
         folders
             .into_iter()
             .map(|wf| {
-                let paths = db.list_library_paths_in_folder(&wf.path).unwrap_or_default();
+                let paths = db
+                    .list_library_paths_in_folder(&wf.path)
+                    .unwrap_or_default();
                 (wf.path, paths)
             })
             .collect()
@@ -1057,18 +1066,16 @@ pub async fn refresh_library(
 
     info!(
         added,
-        updated,
-        removed,
-        total,
-        folders_scanned,
-        folders_skipped,
-        "Library folders synced"
+        updated, removed, total, folders_scanned, folders_skipped, "Library folders synced"
     );
     Ok(result)
 }
 
 #[tauri::command]
-pub fn remove_library_folder(state: State<'_, AppState>, folder_path: String) -> Result<(), String> {
+pub fn remove_library_folder(
+    state: State<'_, AppState>,
+    folder_path: String,
+) -> Result<(), String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.remove_watched_folder(&folder_path)
         .map_err(|e| e.to_string())
@@ -1103,8 +1110,15 @@ pub fn upsert_media_server(
         ""
     };
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    db.upsert_media_server(&sid, &name, &server_type, &base_url, &username, db_token_marker)
-        .map_err(|e| e.to_string())?;
+    db.upsert_media_server(
+        &sid,
+        &name,
+        &server_type,
+        &base_url,
+        &username,
+        db_token_marker,
+    )
+    .map_err(|e| e.to_string())?;
     db.list_media_servers().map_err(|e| e.to_string())
 }
 
@@ -1224,7 +1238,10 @@ pub(crate) fn play_next_episode_inner(
 }
 
 #[tauri::command]
-pub fn play_next_episode(state: State<'_, AppState>, direction: i32) -> Result<Option<String>, String> {
+pub fn play_next_episode(
+    state: State<'_, AppState>,
+    direction: i32,
+) -> Result<Option<String>, String> {
     play_next_episode_inner(&state, direction)
 }
 
@@ -1308,7 +1325,10 @@ pub fn export_diagnostic_report(state: State<'_, AppState>) -> Result<String, St
 
     let json = report.to_pretty_json().map_err(|e| e.to_string())?;
     let dir = dirs::desktop_dir().unwrap_or_else(|| state.app_data_dir.clone());
-    let out = dir.join(format!("Lumen-Player-Diagnostics-{}.json", report.generated_at_unix));
+    let out = dir.join(format!(
+        "Lumen-Player-Diagnostics-{}.json",
+        report.generated_at_unix
+    ));
     std::fs::write(&out, json).map_err(|e| e.to_string())?;
     Ok(out.to_string_lossy().into_owned())
 }
@@ -1357,21 +1377,19 @@ pub async fn play_remote_item(
     persist_resume_snapshot(&state);
 
     let target_key = format!("remote:{server_id}:{item_id}");
-    let effective_resume = resume_sec
-        .filter(|s| *s > 2.0)
-        .or_else(|| {
-            if state.incognito.load(Ordering::Relaxed) {
-                return None;
-            }
-            state
-                .db
-                .lock()
-                .ok()
-                .and_then(|db| db.get_resume(&target_key).ok().flatten())
-                .filter(|r| r.duration_sec <= 0.0 || r.position_sec < r.duration_sec * WATCHED_RATIO)
-                .map(|r| r.position_sec)
-                .filter(|s| *s > 2.0)
-        });
+    let effective_resume = resume_sec.filter(|s| *s > 2.0).or_else(|| {
+        if state.incognito.load(Ordering::Relaxed) {
+            return None;
+        }
+        state
+            .db
+            .lock()
+            .ok()
+            .and_then(|db| db.get_resume(&target_key).ok().flatten())
+            .filter(|r| r.duration_sec <= 0.0 || r.position_sec < r.duration_sec * WATCHED_RATIO)
+            .map(|r| r.position_sec)
+            .filter(|s| *s > 2.0)
+    });
 
     state
         .mpv
@@ -1420,7 +1438,9 @@ pub async fn play_remote_item(
     }
 
     if let Some(sec) = server_secret {
-        return Ok(fetch_jellyfin_segments(&sec, &item_id).await.unwrap_or_default());
+        return Ok(fetch_jellyfin_segments(&sec, &item_id)
+            .await
+            .unwrap_or_default());
     }
     Ok(Vec::new())
 }
@@ -1461,7 +1481,10 @@ pub fn remove_history_entry(state: State<'_, AppState>, target_key: String) -> R
 }
 
 #[tauri::command]
-pub fn clear_history(state: State<'_, AppState>, clear_resume: Option<bool>) -> Result<usize, String> {
+pub fn clear_history(
+    state: State<'_, AppState>,
+    clear_resume: Option<bool>,
+) -> Result<usize, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.clear_history(clear_resume.unwrap_or(true))
         .map_err(|e| e.to_string())
@@ -1502,7 +1525,8 @@ pub async fn replay_history_entry(
         "stream" => {
             if rec.needs_reauth {
                 return Err(
-                    "This stream URL contained an expiring token — open it again with ⌘U".to_string(),
+                    "This stream URL contained an expiring token — open it again with ⌘U"
+                        .to_string(),
                 );
             }
             let res = open_media(state, rec.target_key, start_over).await?;

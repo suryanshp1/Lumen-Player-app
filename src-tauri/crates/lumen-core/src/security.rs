@@ -75,7 +75,13 @@ pub fn local_lan_ipv4() -> String {
 
 /// Redacts URL userinfo and query parameters before logging to prevent secret leaks.
 pub fn redact_url_secrets(raw: &str) -> String {
-    let without_query = raw.split('#').next().unwrap_or(raw).split('?').next().unwrap_or(raw);
+    let without_query = raw
+        .split('#')
+        .next()
+        .unwrap_or(raw)
+        .split('?')
+        .next()
+        .unwrap_or(raw);
     if let Some((scheme, rest)) = without_query.split_once("://") {
         if let Some((_userinfo, host_and_path)) = rest.split_once('@') {
             return format!("{scheme}://***@{host_and_path}");

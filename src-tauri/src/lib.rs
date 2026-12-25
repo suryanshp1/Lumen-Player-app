@@ -142,7 +142,8 @@ extern "C" fn on_audio_route_changed() {
                     }
                 }
                 if let Ok(db) = state.db.lock() {
-                    if let Ok(Some(prof)) = db.get_device_audio_profile(&new_caps.audio_device_uid) {
+                    if let Ok(Some(prof)) = db.get_device_audio_profile(&new_caps.audio_device_uid)
+                    {
                         let _ = state.mpv.set_audio_delay(prof.av_delay_sec);
                     }
                 }

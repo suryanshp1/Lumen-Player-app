@@ -266,12 +266,21 @@ impl Default for PlaybackTelemetry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MpvEventKind {
-    FileLoaded { path: String },
-    EndFile { reason: String, error: i32 },
+    FileLoaded {
+        path: String,
+    },
+    EndFile {
+        reason: String,
+        error: i32,
+    },
     VideoReconfig,
     AudioReconfig,
     Seek,
     PlaybackRestart,
     Shutdown,
-    Log { level: String, prefix: String, text: String },
+    Log {
+        level: String,
+        prefix: String,
+        text: String,
+    },
 }

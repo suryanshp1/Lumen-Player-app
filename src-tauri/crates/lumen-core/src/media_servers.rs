@@ -156,16 +156,14 @@ pub async fn browse_server_items(
 
     match server.server_type.as_str() {
         "jellyfin" | "emby" => {
-            let mut req = client
-                .get(format!("{base}/Items"))
-                .query(&[
-                    ("Recursive", "true"),
-                    ("IncludeItemTypes", "Movie,Episode"),
-                    ("Fields", "MediaSources,Overview,RunTimeTicks,UserData"),
-                    ("SortBy", "DateCreated,SortName"),
-                    ("SortOrder", "Descending"),
-                    ("Limit", &limit.to_string()),
-                ]);
+            let mut req = client.get(format!("{base}/Items")).query(&[
+                ("Recursive", "true"),
+                ("IncludeItemTypes", "Movie,Episode"),
+                ("Fields", "MediaSources,Overview,RunTimeTicks,UserData"),
+                ("SortBy", "DateCreated,SortName"),
+                ("SortOrder", "Descending"),
+                ("Limit", &limit.to_string()),
+            ]);
             if let Some(q) = search.filter(|s| !s.trim().is_empty()) {
                 req = req.query(&[("SearchTerm", q.trim())]);
             }
@@ -189,9 +187,10 @@ pub async fn browse_server_items(
                     .get(format!("{base}/search"))
                     .query(&[("query", q.trim()), ("type", "1,4")])
             } else {
-                client
-                    .get(format!("{base}/library/all"))
-                    .query(&[("type", "1,4"), ("X-Plex-Container-Size", &limit.to_string())])
+                client.get(format!("{base}/library/all")).query(&[
+                    ("type", "1,4"),
+                    ("X-Plex-Container-Size", &limit.to_string()),
+                ])
             };
             let mut req = endpoint.header("Accept", "application/json");
             if !server.token.is_empty() {
@@ -254,7 +253,10 @@ pub fn parse_jellyfin_items(base: &str, token: &str, json_text: &str) -> Vec<Rem
             }
             .to_string();
 
-            let ticks = it.get("RunTimeTicks").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let ticks = it
+                .get("RunTimeTicks")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
             let duration_sec = ticks / 10_000_000.0;
             let resume_ticks = it
                 .get("UserData")
@@ -275,14 +277,12 @@ pub fn parse_jellyfin_items(base: &str, token: &str, json_text: &str) -> Vec<Rem
                 .and_then(|m| m.get("MediaStreams"))
                 .and_then(|s| s.as_array());
             let video_stream = streams.and_then(|arr| {
-                arr.iter().find(|s| {
-                    s.get("Type").and_then(|t| t.as_str()) == Some("Video")
-                })
+                arr.iter()
+                    .find(|s| s.get("Type").and_then(|t| t.as_str()) == Some("Video"))
             });
             let audio_stream = streams.and_then(|arr| {
-                arr.iter().find(|s| {
-                    s.get("Type").and_then(|t| t.as_str()) == Some("Audio")
-                })
+                arr.iter()
+                    .find(|s| s.get("Type").and_then(|t| t.as_str()) == Some("Audio"))
             });
 
             let stream_url = if token.is_empty() {
@@ -291,10 +291,7 @@ pub fn parse_jellyfin_items(base: &str, token: &str, json_text: &str) -> Vec<Rem
                 format!("{base}/Videos/{id}/stream?static=true&api_key={token}")
             };
 
-            let has_primary = it
-                .get("ImageTags")
-                .and_then(|t| t.get("Primary"))
-                .is_some();
+            let has_primary = it.get("ImageTags").and_then(|t| t.get("Primary")).is_some();
             let poster_url = if has_primary {
                 Some(format!(
                     "{base}/Items/{id}/Images/Primary?maxWidth=360&quality=82"
@@ -390,13 +387,23 @@ pub fn parse_plex_items(base: &str, token: &str, json_text: &str) -> Vec<RemoteM
 
     arr.iter()
         .filter_map(|it| {
-            let id = it
-                .get("ratingKey")
-                .and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string())))?;
+            let id = it.get("ratingKey").and_then(|v| {
+                v.as_str()
+                    .map(|s| s.to_string())
+                    .or_else(|| v.as_i64().map(|n| n.to_string()))
+            })?;
             let title = it.get("title")?.as_str()?.to_string();
             let raw_type = it.get("type").and_then(|v| v.as_str()).unwrap_or("movie");
-            let item_type = if raw_type == "episode" { "episode" } else { "movie" }.to_string();
-            let media = it.get("Media").and_then(|m| m.as_array()).and_then(|a| a.first());
+            let item_type = if raw_type == "episode" {
+                "episode"
+            } else {
+                "movie"
+            }
+            .to_string();
+            let media = it
+                .get("Media")
+                .and_then(|m| m.as_array())
+                .and_then(|a| a.first());
             let part_key = media
                 .and_then(|m| m.get("Part"))
                 .and_then(|p| p.as_array())
@@ -424,19 +431,44 @@ pub fn parse_plex_items(base: &str, token: &str, json_text: &str) -> Vec<RemoteM
                 id,
                 title,
                 item_type,
-                series_name: it.get("grandparentTitle").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                series_name: it
+                    .get("grandparentTitle")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 season: it.get("parentIndex").and_then(|v| v.as_i64()),
                 episode: it.get("index").and_then(|v| v.as_i64()),
                 year: it.get("year").and_then(|v| v.as_i64()),
                 duration_sec: it.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0) / 1000.0,
-                overview: it.get("summary").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                overview: it
+                    .get("summary")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
                 poster_url,
                 stream_url,
-                container: media.and_then(|m| m.get("container")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                video_codec: media.and_then(|m| m.get("videoCodec")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                audio_codec: media.and_then(|m| m.get("audioCodec")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                width: media.and_then(|m| m.get("width")).and_then(|v| v.as_i64()).unwrap_or(0),
-                height: media.and_then(|m| m.get("height")).and_then(|v| v.as_i64()).unwrap_or(0),
+                container: media
+                    .and_then(|m| m.get("container"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                video_codec: media
+                    .and_then(|m| m.get("videoCodec"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                audio_codec: media
+                    .and_then(|m| m.get("audioCodec"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                width: media
+                    .and_then(|m| m.get("width"))
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                height: media
+                    .and_then(|m| m.get("height"))
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
                 resume_sec: it.get("viewOffset").and_then(|v| v.as_f64()).unwrap_or(0.0) / 1000.0,
             })
         })
@@ -451,7 +483,11 @@ fn is_safe_remote_item_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-pub fn build_jellyfin_stream_url(base: &str, token: &str, item_id: &str) -> Result<String, MediaServerError> {
+pub fn build_jellyfin_stream_url(
+    base: &str,
+    token: &str,
+    item_id: &str,
+) -> Result<String, MediaServerError> {
     if !is_safe_remote_item_id(item_id) {
         return Err(MediaServerError::InvalidUrl(format!(
             "invalid remote item id: {item_id}"
@@ -536,11 +572,16 @@ mod tests {
         }"#;
         let items = parse_jellyfin_items("http://nas:8096", "tok9", sample);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].stream_url, "http://nas:8096/Videos/abc123/stream?static=true&api_key=tok9");
+        assert_eq!(
+            items[0].stream_url,
+            "http://nas:8096/Videos/abc123/stream?static=true&api_key=tok9"
+        );
         assert_eq!(items[0].width, 3840);
         assert_eq!(items[0].audio_codec, "truehd");
 
-        let segs = parse_jellyfin_segments(r#"{"Items":[{"Type":"Intro","StartTicks":450000000,"EndTicks":1350000000}]}"#);
+        let segs = parse_jellyfin_segments(
+            r#"{"Items":[{"Type":"Intro","StartTicks":450000000,"EndTicks":1350000000}]}"#,
+        );
         assert_eq!(segs.len(), 1);
         assert_eq!(segs[0].start_sec, 45.0);
         assert_eq!(segs[0].end_sec, 135.0);
@@ -570,7 +611,10 @@ mod tests {
         }"#;
         let items = parse_plex_items("http://plex:32400", "px1", sample);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].stream_url, "http://plex:32400/library/parts/99/file.mkv?X-Plex-Token=px1");
+        assert_eq!(
+            items[0].stream_url,
+            "http://plex:32400/library/parts/99/file.mkv?X-Plex-Token=px1"
+        );
         assert_eq!(items[0].height, 2160);
 
         let with_query = sample.replace(

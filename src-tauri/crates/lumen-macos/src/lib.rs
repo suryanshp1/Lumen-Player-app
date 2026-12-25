@@ -15,7 +15,10 @@ pub struct MpvRenderApi {
 
 #[cfg(target_os = "macos")]
 extern "C" {
-    fn lumen_attach_metal_surface(ns_window_ptr: *mut c_void, use_child_overlay_fallback: c_int) -> i64;
+    fn lumen_attach_metal_surface(
+        ns_window_ptr: *mut c_void,
+        use_child_overlay_fallback: c_int,
+    ) -> i64;
     fn lumen_attach_mpv_renderer(
         video_view_ptr: i64,
         mpv_handle: *mut c_void,

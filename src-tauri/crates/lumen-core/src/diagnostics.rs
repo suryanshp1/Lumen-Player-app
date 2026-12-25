@@ -139,9 +139,9 @@ mod tests {
             },
         };
 
-        let remote = base
-            .clone()
-            .with_redacted_target(Some("http://user:pass@nas.local:8096/stream?api_key=TOPSECRET"));
+        let remote = base.clone().with_redacted_target(Some(
+            "http://user:pass@nas.local:8096/stream?api_key=TOPSECRET",
+        ));
         let remote_t = remote.playback.target_redacted.unwrap();
         assert!(!remote_t.contains("TOPSECRET"));
         assert!(!remote_t.contains("pass"));

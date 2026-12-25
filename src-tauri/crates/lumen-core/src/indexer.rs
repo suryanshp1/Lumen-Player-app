@@ -76,15 +76,16 @@ pub fn scan_folder(root: &Path, max_items: usize) -> Vec<LibraryItem> {
             || lower.contains(".dv.")
             || lower.contains("dolby.vision")
             || lower.contains("hlg");
-        let (width, height) = if lower.contains("2160p") || lower.contains("4k") || lower.contains("uhd") {
-            (3840, 2160)
-        } else if lower.contains("1080p") {
-            (1920, 1080)
-        } else if lower.contains("720p") {
-            (1280, 720)
-        } else {
-            (0, 0)
-        };
+        let (width, height) =
+            if lower.contains("2160p") || lower.contains("4k") || lower.contains("uhd") {
+                (3840, 2160)
+            } else if lower.contains("1080p") {
+                (1920, 1080)
+            } else if lower.contains("720p") {
+                (1280, 720)
+            } else {
+                (0, 0)
+            };
         let video_codec = if lower.contains("av1") {
             "av1"
         } else if lower.contains("hevc") || lower.contains("x265") || lower.contains("h265") {
@@ -231,7 +232,11 @@ pub fn parse_media_filename(raw_stem: &str) -> ParsedFilename {
         } else if ch == ']' && depth > 0 {
             depth -= 1;
         } else if depth == 0 {
-            cleaned.push(if matches!(ch, '.' | '_' | '-') { ' ' } else { ch });
+            cleaned.push(if matches!(ch, '.' | '_' | '-') {
+                ' '
+            } else {
+                ch
+            });
         }
     }
 
@@ -252,7 +257,17 @@ pub fn parse_media_filename(raw_stem: &str) -> ParsedFilename {
         }
         if matches!(
             low.as_str(),
-            "2160p" | "1080p" | "720p" | "4k" | "uhd" | "bluray" | "remux" | "webrip" | "webdl" | "hdr" | "hdr10"
+            "2160p"
+                | "1080p"
+                | "720p"
+                | "4k"
+                | "uhd"
+                | "bluray"
+                | "remux"
+                | "webrip"
+                | "webdl"
+                | "hdr"
+                | "hdr10"
         ) {
             title_end = title_end.min(idx);
             break;
@@ -373,7 +388,11 @@ mod tests {
         let subs = find_adjacent_subtitles(&vid);
         let names: Vec<String> = subs
             .iter()
-            .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(|s| s.to_string()))
+            .filter_map(|p| {
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_string())
+            })
             .collect();
         assert!(names.contains(&"movie.en.srt".to_string()));
         assert!(names.contains(&"movie.srt".to_string()));

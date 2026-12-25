@@ -203,11 +203,7 @@ async fn state_handler(
     if !is_authorized(&headers, Some(&query), &state.session_token) {
         return (StatusCode::UNAUTHORIZED, "Invalid remote token").into_response();
     }
-    let snapshot = state
-        .playback
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let snapshot = state.playback.read().map(|g| g.clone()).unwrap_or_default();
     Json(snapshot).into_response()
 }
 
@@ -262,10 +258,7 @@ async fn stream_handler(
     let total_size = meta.len();
     let mime = guess_mime(&path);
 
-    let mut resp = if let Some(range) = headers
-        .get(header::RANGE)
-        .and_then(|v| v.to_str().ok())
-    {
+    let mut resp = if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
         if let Some((start, end)) = parse_byte_range(range, total_size) {
             let chunk_len = end
                 .saturating_sub(start)
@@ -458,7 +451,9 @@ mod tests {
     async fn streams_full_file_over_4mb_without_truncation() {
         let tmp = std::env::temp_dir().join(format!("lumen_stream_test_{}.bin", Uuid::new_v4()));
         let expected_len = 5 * 1024 * 1024 + 123;
-        tokio::fs::write(&tmp, vec![0xABu8; expected_len]).await.unwrap();
+        tokio::fs::write(&tmp, vec![0xABu8; expected_len])
+            .await
+            .unwrap();
 
         let srv = start_cast_server(Arc::new(|_| {})).await.unwrap();
         srv.update_state(RemotePlaybackState {
@@ -490,7 +485,10 @@ mod tests {
 
         let resp = client.get(srv.media_stream_url()).send().await.unwrap();
         assert_eq!(resp.status(), reqwest::StatusCode::OK);
-        assert!(resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+        assert!(resp
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none());
         let body = resp.bytes().await.unwrap();
         assert_eq!(body.len(), expected_len);
         assert!(srv.legacy_media_stream_url().ends_with("?legacy=1"));
