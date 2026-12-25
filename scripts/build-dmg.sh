@@ -96,6 +96,7 @@ ditto "$APP_PATH" "$STAGE_DIR/${PRODUCT_NAME}.app"
 ln -s /Applications "$STAGE_DIR/Applications"
 
 mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 DMG_NAME="LumenPlayer_${VERSION}_${DMG_ARCH}.dmg"
 DMG_PATH="$OUT_DIR/$DMG_NAME"
 rm -f "$DMG_PATH" "$DMG_PATH.sha256"
